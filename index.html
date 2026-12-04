@@ -63,6 +63,8 @@ input,select{font:inherit;font-size:16px;background:var(--bg);color:var(--ink);b
 .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
 .stat .big{font-size:30px;font-weight:800;white-space:nowrap}
 .stat .sub{font-size:13px}
+button.stat{display:block;text-align:left;font-weight:inherit;min-height:0;width:100%;position:relative}
+button.stat::after{content:'›';position:absolute;right:10px;top:8px;color:var(--mute);font-size:18px}
 .cal{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;margin-top:10px}
 .cal div{display:grid;grid-template-rows:repeat(7,1fr);gap:4px}
 .cal i{display:block;height:14px;border-radius:3px;background:var(--line)}
@@ -261,7 +263,7 @@ function vHome(){
    <ul>${nx.ex.slice(0,6).map(e=>`<li>${esc(e.name)} · ${e.sets}×${esc(e.reps)}</li>`).join('')}${nx.ex.length>6?`<li>+${nx.ex.length-6} exercícios</li>`:''}</ul>
    <button class="pri" data-act="start" data-id="${esc(nx.id)}">Começar treino</button></section>`:`<section class="card empty"><h3>Nenhuma ficha ainda</h3><p>Crie sua primeira ficha para começar.</p><button class="pri" data-act="newr">Criar ficha</button></section>`}
   ${others.length?`<div class="pick">${others.map(r=>`<button data-act="start" data-id="${esc(r.id)}" style="--c:${cv(r.color)}"><b>${esc(r.name)}</b><span>${esc(r.focus||r.ex.length+' exercícios')}</span></button>`).join('')}</div>`:''}
-  <div class="stats"><div class="stat"><div class="big">${week.length}</div><div class="sub">treinos na semana</div></div><div class="stat"><div class="big">${fmt(week.reduce((a,s)=>a+vol(s),0)/1000)}<small style="font-size:16px"> t</small></div><div class="sub">volume na semana</div></div><div class="stat"><div class="big">${fmt(week.reduce((a,s)=>a+(kcal(s)||0),0))}</div><div class="sub">kcal na semana</div></div></div>
+  <div class="stats"><button class="stat" data-act="opencal" aria-label="Ver calendário"><div class="big">${week.length}</div><div class="sub">treinos na semana</div></button><button class="stat" data-act="openvol" aria-label="Ver evolução do volume"><div class="big">${fmt(week.reduce((a,s)=>a+vol(s),0)/1000)}<small style="font-size:16px"> t</small></div><div class="sub">volume na semana</div></button><button class="stat" data-act="openkcal" aria-label="Ver evolução das calorias"><div class="big">${fmt(week.reduce((a,s)=>a+(kcal(s)||0),0))}</div><div class="sub">kcal na semana</div></button></div>
   <section class="card"><div class="row" style="flex-wrap:nowrap"><div class="grow"><h3>${isMo?esc(mLabel(mo.getFullYear(),mo.getMonth())):'Últimas 12 semanas'}</h3><span class="sub">${shown.length} ${shown.length===1?'treino':'treinos'}</span></div><div class="seg2"><button data-act="calmode" data-m="sem" class="${isMo?'':'on'}">Semanas</button><button data-act="calmode" data-m="mes" class="${isMo?'on':''}">Mês</button></div></div>
    <div class="calhit" data-act="opencal" role="button" tabindex="0" aria-label="Abrir calendário detalhado">${isMo?monthGrid(today.getFullYear(),today.getMonth(),false):`<div class="cal">${cal}</div>`}</div>
    ${legend(shown)}<p class="sub" style="margin:8px 0 0">${isMo?'':'Cada coluna é uma semana, de segunda a domingo. '}Toque no gráfico para ver os detalhes.</p></section>
@@ -320,6 +322,39 @@ function sessCard(s){
      <button class="ghost danger" data-act="delsess" data-id="${esc(s.id)}" style="margin-top:6px;padding:0">Apagar treino</button></details>`;
 }
 
+function volWeeks(n){
+  const ws=weekStart(),W=7*864e5,out=[];
+  for(let i=n-1;i>=0;i--){const a=new Date(ws);a.setDate(a.getDate()-7*i);const t=a.getTime(),b=new Date(t);b.setDate(b.getDate()+7);
+    const ss=st.sessions.filter(s=>s.start>=t&&s.start<b.getTime()),by=new Map();
+    ss.slice().reverse().forEach(s=>{const c=sColor(s),k=s.rid||c;const e=by.get(k)||{c,v:0};e.v+=vol(s);by.set(k,e)});
+    out.push({t,v:ss.reduce((x,s)=>x+vol(s),0),n:ss.length,parts:[...by.values()]})}
+  return out;
+}
+const tons=v=>fmt(v/1000);
+function vVol(){
+  const w=volWeeks(st.volN||12),cur=w[w.length-1],prev=w[w.length-2],act=w.filter(x=>x.n),avg=act.length?act.reduce((a,x)=>a+x.v,0)/act.length:0,max=Math.max(0,...w.map(x=>x.v));
+  const d=prev&&prev.v?(cur.v-prev.v)/prev.v*100:null;
+  const per=st.routines.map(r=>({r,v:w.reduce((a,x)=>a+x.parts.filter(p=>p.c===r.color).reduce((b,p)=>b+p.v,0),0)}));
+  const lg=legend(st.sessions.filter(s=>s.start>=w[0].t));
+  return `<div class="top"><div><button class="ghost" data-go="home" style="padding:0;min-height:32px">‹ Treinar</button><h1>Volume</h1></div></div>
+  <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[8,12,26].map(n=>`<button data-act="voln" data-n="${n}" class="${(st.volN||12)===n?'on':''}">${({8:'2 meses',12:'3 meses',26:'6 meses'})[n]}</button>`).join('')}</div>
+  <section class="card"><h2>${tons(cur.v)} t nesta semana</h2><p class="sub" style="margin:4px 0 0">Volume é a soma de carga × repetições de todas as séries. Cada barra é uma semana, colorida pelas fichas; a linha tracejada é a média das semanas em que você treinou.</p><div class="fig" id="vchart"></div>${lg}</section>
+  <div class="stats"><div class="stat"><div class="big">${d==null?'—':(d>0?'+':'')+fmt(Math.round(d))+'%'}</div><div class="sub">vs. semana passada</div></div><div class="stat"><div class="big">${tons(avg)}<small style="font-size:16px"> t</small></div><div class="sub">média semanal</div></div><div class="stat"><div class="big">${tons(max)}<small style="font-size:16px"> t</small></div><div class="sub">maior semana</div></div></div>
+  <section class="card"><h3>Semana a semana</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Semana de</th><th>Treinos</th><th>Volume</th><th>Variação</th></tr></thead><tbody>
+  ${w.map((x,i)=>({x,i})).reverse().map(({x,i})=>{const p=i?w[i-1].v:0;const c=i&&p?(x.v-p)/p*100:null;return `<tr><td>${esc(dShort(x.t))}</td><td>${x.n}</td><td>${tons(x.v)} t${x.v===max&&max>0?' <span class="tag pr">Recorde</span>':''}</td><td>${c==null?'—':(c>0?'+':'')+fmt(Math.round(c))+'%'}</td></tr>`}).join('')}</tbody></table></div></section>
+  ${per.some(x=>x.v)?`<section class="card"><h3>Por ficha no período</h3>${per.filter(x=>x.v).map(x=>`<div class="row" style="justify-content:space-between;border-top:1px solid var(--line);padding:8px 0"><span><i class="dot" style="background:${cv(x.r.color)};margin-right:8px"></i>${esc(x.r.name)}</span><b>${tons(x.v)} t</b></div>`).join('')}</section>`:''}`;
+}
+function drawVol(){
+  const box=$('#vchart');if(!box)return;const W=box.clientWidth,H=box.clientHeight;if(!W)return;
+  const w=volWeeks(st.volN||12),n=w.length,act=w.filter(x=>x.n),avg=act.length?act.reduce((a,x)=>a+x.v,0)/act.length:0;
+  const L=40,R=12,T=24,B=26,top=Math.max(1000,...w.map(x=>x.v))*1.15,step=[500,1000,2000,2500,5000,10000,20000,25000,50000].find(s=>top/s<=5)||50000,bw=(W-L-R)/n,Y=v=>T+(1-v/top)*(H-T-B);
+  let g='';for(let v=0;v<=top;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v/1000)}</text>`;
+  const bars=w.map((x,i)=>{let y0=H-B;const bx=L+i*bw+bw*.15,w2=bw*.7;return x.parts.map(p=>{const h=(H-B)-Y(p.v),y=y0-h;y0=y;return `<rect x="${bx}" y="${y}" width="${w2}" height="${Math.max(0,h)}" fill="${cv(p.c)}" fill-opacity="${i===n-1?1:.75}"><title>Semana de ${esc(dShort(x.t))}: ${tons(x.v)} t</title></rect>`}).join('')}).join('');
+  const l=w[n-1],lx=L+(n-1)*bw+bw/2;
+  box.innerHTML=`<svg>${g}${bars}${avg?`<line x1="${L}" x2="${W-R}" y1="${Y(avg)}" y2="${Y(avg)}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="5 5" opacity=".6"/>`:''}
+  ${l.v?`<text x="${lx}" y="${Y(l.v)-6}" text-anchor="middle" style="fill:var(--ink);font-weight:700;font-size:14px">${tons(l.v)}</text>`:''}
+  <text x="${L}" y="${H-6}" text-anchor="start">${esc(dShort(w[0].t))}</text><text x="${W-R}" y="${H-6}" text-anchor="end">esta semana</text></svg>`;
+}
 function vCal(){
   const now=new Date();if(!st.calMonth)st.calMonth=[now.getFullYear(),now.getMonth()];
   const [y,m]=st.calMonth,a=new Date(y,m,1).getTime(),b=new Date(y,m+1,1).getTime();
@@ -403,7 +438,7 @@ function drawPeso(){
   <text x="${X(0)}" y="${H-6}" text-anchor="${n<2?'middle':'start'}">${esc(dShort(w[0].t))}</text>${n>1?`<text x="${X(n-1)}" y="${H-6}" text-anchor="end">${esc(dShort(l.t))}</text>`:''}</svg>`;
 }
 function drawChart(){
-  drawKcal();drawPeso();
+  drawKcal();drawPeso();drawVol();
   const box=$('#chart');if(!box)return;const h=history(st.evoEx);const W=box.clientWidth,H=box.clientHeight;if(!W)return;
   const L=38,R=46,T=16,B=26,vals=h.flatMap(x=>[x.top,x.orm]);
   let lo=Math.min(...vals),hi=Math.max(...vals);if(hi===lo){hi+=5;lo=Math.max(0,lo-5)}const padv=(hi-lo)*.12;lo=Math.max(0,lo-padv);hi+=padv;
@@ -423,9 +458,9 @@ function drawChart(){
 /* ---------- render ---------- */
 function render(){
   if(!st.routines)return;
-  const views={home:vHome,fichas:vFichas,edit:vEdit,hist:vHist,evo:vEvo,cal:vCal};
+  const views={home:vHome,fichas:vFichas,edit:vEdit,hist:vHist,evo:vEvo,cal:vCal,vol:vVol};
   $('#app').innerHTML=views[st.view]();
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===st.view||(st.view==='edit'&&b.dataset.go==='fichas')||(st.view==='cal'&&b.dataset.go==='home')));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.go===st.view||(st.view==='edit'&&b.dataset.go==='fichas')||((st.view==='cal'||st.view==='vol')&&b.dataset.go==='home')));
   $('#exlist').innerHTML=[...new Set(LIB.concat(st.routines.flatMap(r=>r.ex.map(e=>e.name))))].map(n=>`<option value="${esc(n)}">`).join('');
   drawChart();renderRest();
 }
@@ -502,6 +537,9 @@ const acts={
   calmode:b=>{st.calMode=b.dataset.m;saveUI();render()},
   opencal:()=>{const n=new Date();st.calMonth=[n.getFullYear(),n.getMonth()];st.calDay=null;st.view='cal';render();scrollTo(0,0)},
   calnav:b=>{const[y,m]=st.calMonth,d=new Date(y,m+ +b.dataset.n,1),n=new Date();if(d>n)return;st.calMonth=[d.getFullYear(),d.getMonth()];st.calDay=null;render()},
+  openvol:()=>{st.view='vol';render();scrollTo(0,0)},
+  openkcal:()=>{st.view='evo';st.evoTab='kcal';render();scrollTo(0,0)},
+  voln:b=>{st.volN=+b.dataset.n;render()},
   calday:b=>{st.calDay=st.calDay===b.dataset.d?null:b.dataset.d;render()},
   newex:()=>{R().ex.push(EX('',3,'10-12',60));saveRoutines();render();const ins=document.querySelectorAll('[data-e="name"]');ins[ins.length-1].focus()},
   delex:b=>{R().ex.splice(b.dataset.i,1);saveRoutines();render()},
