@@ -103,6 +103,7 @@ button.stat::after{content:'›';position:absolute;right:10px;top:8px;color:var(
 .sets .n{font-family:"Barlow Condensed";font-size:20px;font-weight:700;text-align:center}
 .sets .prev{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sets input{text-align:center;padding:0 4px}
+.sets input::placeholder{color:var(--mute);opacity:.55}
 .chk{min-height:42px;padding:0;width:48px;font-size:20px}
 .chk.on{background:var(--green);border-color:var(--green);color:#fff}
 .done-row input{background:color-mix(in srgb,var(--green) 14%,var(--card));border-color:color-mix(in srgb,var(--green) 40%,var(--line))}
@@ -118,6 +119,8 @@ nav button.on{color:var(--red)}
 #rest .bar b{display:block;height:100%;background:var(--red)}
 #rest button{background:transparent;color:var(--bg);border-color:color-mix(in srgb,var(--bg) 35%,transparent);min-height:40px;padding:0 10px}
 #rest.end .in{background:var(--green);color:#fff}
+/* iPhone: com o teclado aberto a barra fixa se perde; esconde enquanto digita */
+body.kb nav,body.kb #rest{display:none}
 .wtop{position:sticky;top:0;z-index:4;background:var(--bg);margin:0 -16px 12px;padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}
 .timer{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px}
 .edrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
@@ -471,12 +474,14 @@ function beep(){try{if(!audio)return;[0,.25,.5].forEach(d=>{const o=audio.create
 function startRest(sec){rest={end:Date.now()+sec*1000,total:sec,beeped:false};renderRest()}
 function renderRest(){
   const el=$('#rest');if(!rest||!st.active){el.hidden=true;return}
-  const left=Math.max(0,(rest.end-Date.now())/1000);el.hidden=false;el.className=left<=0?'end':'';
+  const left=Math.max(0,(rest.end-Date.now())/1000);
   if(left<=0&&!rest.beeped){rest.beeped=true;beep()}
+  if(document.body.classList.contains('kb'))return; /* não mexe no DOM com o teclado aberto: no iPhone isso faz a tela pular */
+  el.hidden=false;el.className=left<=0?'end':'';
   el.innerHTML=`<div class="in"><div class="grow"><div class="row" style="gap:10px;flex-wrap:nowrap"><span class="big">${left>0?clock(Math.ceil(left)):'Bora!'}</span><span class="rlbl" style="font-size:13px;opacity:.8">${left>0?'descanso':'próxima série'}</span></div><div class="bar"><b style="width:${Math.min(100,left/rest.total*100)}%"></b></div></div>
   ${left>0?`<button data-act="rminus">−15</button><button data-act="rplus">+15</button>`:''}<button data-act="rskip">${left>0?'Pular':'OK'}</button></div>`;
 }
-setInterval(()=>{if(rest)renderRest();const e=$('#elapsed');if(e&&st.active)e.textContent=clock((Date.now()-st.active.start)/1000)},250);
+setInterval(()=>{if(rest)renderRest();const e=$('#elapsed');if(e&&st.active&&!document.body.classList.contains('kb')){const t=clock((Date.now()-st.active.start)/1000);if(e.textContent!==t)e.textContent=t}},250);
 
 /* ---------- confirmação ---------- */
 function ask(msg,ok,fn,extra){const m=$('#modal');m.hidden=false;m.innerHTML=`<div class="card"><p>${esc(msg)}</p>${extra||''}<div class="row"><button class="grow" data-m="no">Voltar</button><button class="grow red" data-m="ok">${esc(ok)}</button></div></div>`;
@@ -563,6 +568,13 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{if(e.target.id==='evoex'){st.evoEx=e.target.value;render()}if(e.target.dataset.e==='name'){const x=R().ex[e.target.dataset.i];if(!x.name.trim())x.name='Exercício'}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.act==='opencal')acts.opencal();if(e.key==='Enter'&&e.target.id==='addex')acts.addex();if(e.key==='Enter'&&e.target.id==='bw')acts.savebw()});
+
+/* iOS: barra fixa sai do lugar quando o teclado abre/fecha. Esconde durante a digitação e força o Safari a recalcular ao fechar. */
+const isField=el=>el&&(el.tagName==='TEXTAREA'||el.tagName==='SELECT'||(el.tagName==='INPUT'&&!/^(checkbox|radio|button|submit|file|range|color)$/.test(el.type)));
+function relayout(){requestAnimationFrame(()=>{window.scrollTo(window.scrollX,window.scrollY);const n=$('#nav');if(n){n.style.transform='translateZ(0)';void n.offsetHeight;n.style.transform=''}})}
+document.addEventListener('focusin',e=>{if(isField(e.target))document.body.classList.add('kb')});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!isField(document.activeElement)&&document.body.classList.contains('kb')){document.body.classList.remove('kb');relayout()}},80));
+if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(!isField(document.activeElement)){document.body.classList.remove('kb');relayout()}});
 
 lsLoad();if(!st.routines)st.routines=JSON.parse(JSON.stringify(DEFAULT));
 if(fixColors())lsSave();
