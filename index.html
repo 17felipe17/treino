@@ -101,9 +101,11 @@ button.stat::after{content:'›';position:absolute;right:10px;top:8px;color:var(
 .sets{display:grid;grid-template-columns:28px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) 48px;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
 .sets .hd{font-size:12px;color:var(--mute);font-weight:600}
 .sets .n{font-family:"Barlow Condensed";font-size:20px;font-weight:700;text-align:center}
+.last{font-size:14px;margin:0 0 10px;padding:7px 10px;border-radius:10px;background:color-mix(in srgb,var(--blue) 12%,var(--bg))}
+.last b{font-weight:700}
 .sets .prev{font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sets input{text-align:center;padding:0 4px}
-.sets input::placeholder{color:var(--mute);opacity:.55}
+.sets input::placeholder{color:var(--mute);opacity:.8}
 .chk{min-height:42px;padding:0;width:48px;font-size:20px}
 .chk.on{background:var(--green);border-color:var(--green);color:#fff}
 .done-row input{background:color-mix(in srgb,var(--green) 14%,var(--card));border-color:color-mix(in srgb,var(--green) 40%,var(--line))}
@@ -233,6 +235,10 @@ const saveActive=()=>put('active',{s:st.active||null});
 async function connect(){try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}}
 
 /* ---------- derivados ---------- */
+function lastLoad(name){for(const s of st.sessions){const e=s.ex.find(x=>x.name===name);const ss=e?e.sets.filter(x=>num(x.kg)>0):[];if(ss.length)return {t:s.start,sets:ss}}return null}
+function loadLine(L){if(!L)return '';const kg=L.sets.map(x=>num(x.kg)),same=kg.every(k=>k===kg[0]);
+  const body=same?`<b>${esc(fmt(kg[0]))} kg</b> × ${L.sets.map(x=>esc(x.reps)).join(', ')}`:L.sets.map(x=>`<b>${esc(fmt(num(x.kg)))}</b>×${esc(x.reps)}`).join(' · ')+' kg';
+  return `<div class="last">Última vez <span class="sub">(${esc(dShort(L.t))})</span>: ${body}</div>`}
 function lastSets(name,skipId){for(const s of st.sessions){if(s.id===skipId)continue;const e=s.ex.find(x=>x.name===name);if(e&&e.sets.length)return e.sets}return null}
 function nextRoutine(){if(!st.routines.length)return null;const last=st.sessions[0];if(!last)return st.routines[0];const i=st.routines.findIndex(r=>r.id===last.rid);return st.routines[(i+1)%st.routines.length]||st.routines[0]}
 const vol=s=>s.ex.reduce((a,e)=>a+e.sets.reduce((b,x)=>b+num(x.kg)*num(x.reps),0),0);
@@ -279,11 +285,11 @@ function vHome(){
 function vWorkout(){
   const a=st.active,doneN=a.ex.reduce((x,e)=>x+e.sets.filter(s=>s.done).length,0),all=a.ex.reduce((x,e)=>x+e.sets.length,0);
   return `<div class="wtop"><div><h2>${esc(a.name)}</h2><span class="timer" id="elapsed">${clock((Date.now()-a.start)/1000)}</span><span class="timer"> · ${doneN}/${all} séries</span></div><button class="red" data-act="finish">Finalizar</button></div>
-  ${a.ex.map((e,i)=>{const prev=lastSets(e.name)||[];return `<section class="card ex"><div class="exh"><div><h3>${esc(e.name)}</h3><span class="sub">Meta ${e.sets.length}×${esc(e.reps)} · descanso ${e.rest}s</span></div><button class="ghost" data-act="rmex" data-i="${i}" aria-label="Remover exercício">✕</button></div>
-   <input class="wnote" data-wn="${i}" value="${esc(e.note||'')}" placeholder="Observação (ex.: banco no 3º furo)" aria-label="Observação de ${esc(e.name)}">
+  ${a.ex.map((e,i)=>{const L=lastLoad(e.name),prev=L?L.sets:[];return `<section class="card ex"><div class="exh"><div><h3>${esc(e.name)}</h3><span class="sub">Meta ${e.sets.length}×${esc(e.reps)} · descanso ${e.rest}s</span></div><button class="ghost" data-act="rmex" data-i="${i}" aria-label="Remover exercício">✕</button></div>
+   ${loadLine(L)}<input class="wnote" data-wn="${i}" value="${esc(e.note||'')}" placeholder="Observação (ex.: banco no 3º furo)" aria-label="Observação de ${esc(e.name)}">
    <div class="sets"><span class="hd" style="text-align:center">#</span><span class="hd">Anterior</span><span class="hd" style="text-align:center">kg</span><span class="hd" style="text-align:center">reps</span><span></span>
    ${e.sets.map((s,j)=>{const p=prev[j]||prev[prev.length-1];return `<span class="n">${j+1}</span><span class="prev">${p?esc(fmt(num(p.kg)))+' × '+esc(p.reps):'—'}</span>
-    <span class="${s.done?'done-row':''}"><input inputmode="decimal" data-f="kg" data-i="${i}" data-j="${j}" value="${esc(s.kg)}" placeholder="${p?esc(p.kg):''}" aria-label="Carga série ${j+1}"></span>
+    <span class="${s.done?'done-row':''}"><input inputmode="decimal" data-f="kg" data-i="${i}" data-j="${j}" value="${esc(s.kg)}" placeholder="${p?esc(fmt(num(p.kg))):''}" aria-label="Carga série ${j+1}"></span>
     <span class="${s.done?'done-row':''}"><input inputmode="numeric" data-f="reps" data-i="${i}" data-j="${j}" value="${esc(s.reps)}" placeholder="${p?esc(p.reps):esc(String(e.reps).split('-').pop())}" aria-label="Repetições série ${j+1}"></span>
     <button class="chk ${s.done?'on':''}" data-act="tick" data-i="${i}" data-j="${j}" aria-label="Concluir série">✓</button>`}).join('')}</div>
    <div class="row" style="margin-top:8px"><button class="addset grow" style="margin:0" data-act="addset" data-i="${i}">+ Série</button>${e.sets.length>1?`<button class="ghost" data-act="rmset" data-i="${i}">− Série</button>`:''}</div></section>`}).join('')}
@@ -526,7 +532,7 @@ const acts={
   delbw:b=>ask('Apagar esta pesagem?','Apagar',()=>{st.body=st.body.filter(x=>x.d!==b.dataset.d);saveBody();render()}),
   etab:b=>{st.evoTab=b.dataset.t;render()},
   start:b=>{if(st.active){ask('Já existe um treino em andamento. Descartar e começar outro?','Descartar',()=>{st.active=null;startWorkout(b.dataset.id)})}else startWorkout(b.dataset.id)},
-  tick:b=>{const e=st.active.ex[b.dataset.i],s=e.sets[b.dataset.j];const p=(lastSets(e.name)||[])[b.dataset.j];
+  tick:b=>{const e=st.active.ex[b.dataset.i],s=e.sets[b.dataset.j];const L=lastLoad(e.name),pv=L?L.sets:[],p=pv[b.dataset.j]||pv[pv.length-1];
     if(!s.done){if(s.kg==='')s.kg=p?String(p.kg):'';if(s.reps==='')s.reps=p?String(p.reps):String(e.reps).split('-').pop();s.done=true;startRest(e.rest)}else s.done=false;saveActive();render()},
   addset:b=>{const e=st.active.ex[b.dataset.i],l=e.sets[e.sets.length-1];e.sets.push({kg:l?l.kg:'',reps:l?l.reps:'',done:false});saveActive();render()},
   rmset:b=>{st.active.ex[b.dataset.i].sets.pop();saveActive();render()},
